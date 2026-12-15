@@ -13,6 +13,12 @@ protected content and never modifies the installation.
 > Blizzard Entertainment. **This repository contains no game data**: you need your own legitimate
 > installation of the game, and you must not redistribute files extracted from it.
 
+<table>
+  <tr><td><a href="docs/screenshots/01.jpg"><img src="docs/screenshots/01.jpg" alt="City streets, the raven lord mount in flight"></a></td><td><a href="docs/screenshots/02.jpg"><img src="docs/screenshots/02.jpg" alt="Interior with NPCs, the mount landed"></a></td></tr>
+  <tr><td><a href="docs/screenshots/03.jpg"><img src="docs/screenshots/03.jpg" alt="Flying over the hills"></a></td><td><a href="docs/screenshots/04.jpg"><img src="docs/screenshots/04.jpg" alt="River with its current, the mount skimming the water"></a></td></tr>
+  <tr><td><a href="docs/screenshots/05.jpg"><img src="docs/screenshots/05.jpg" alt="Desert village with an NPC"></a></td><td><a href="docs/screenshots/06.jpg"><img src="docs/screenshots/06.jpg" alt="Dusky forest at the edge of the canyons"></a></td></tr>
+</table>
+
 ## Download and run
 
 1. Download `ForeverWander-<version>-windows-x64.zip` from the
