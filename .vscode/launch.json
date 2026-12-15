@@ -1,0 +1,76 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // F5 par défaut : compile en Release puis lance le viewer (optimisé, sans validation layers).
+            // Le terminal se ferme avec le viewer ; en cas d'erreur, il reste ouvert jusqu'à Entrée.
+            "name": "Forever Wander (Release)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "& '${workspaceFolder}/build/release/forever-wander.exe' | Out-Host; if ($LASTEXITCODE -ne 0) { Write-Host \"forever-wander a quitté avec le code $LASTEXITCODE\"; Read-Host 'Entrée pour fermer' }; exit",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PATH": "C:/msys64/ucrt64/bin;${env:PATH}",
+                "DISABLE_GALAXY_OVERLAY": "1",
+                "DISABLE_GALAXY_OVERLAY_VERBOSE": "1",
+                "DISABLE_GALAXY_OVERLAY_DEBUG": "1"
+            },
+            "preLaunchTask": "wow: build Release"
+        },
+        {
+            // Debug (-Og), sans gdb ni validation layers.
+            "name": "Forever Wander (Debug)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "& '${workspaceFolder}/build/debug/forever-wander.exe' | Out-Host; if ($LASTEXITCODE -ne 0) { Write-Host \"forever-wander a quitté avec le code $LASTEXITCODE\"; Read-Host 'Entrée pour fermer' }; exit",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PATH": "C:/msys64/ucrt64/bin;${env:PATH}",
+                "VK_LAYER_PATH": "C:/msys64/ucrt64/bin",
+                "DISABLE_GALAXY_OVERLAY": "1",
+                "DISABLE_GALAXY_OVERLAY_VERBOSE": "1",
+                "DISABLE_GALAXY_OVERLAY_DEBUG": "1"
+            },
+            "preLaunchTask": "wow: build Debug"
+        },
+        {
+            // Debug avec les validation layers Vulkan (diagnostic : nettement plus lent en forêt).
+            "name": "Forever Wander (Debug + validation)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "& '${workspaceFolder}/build/debug/forever-wander.exe' --validation | Out-Host; if ($LASTEXITCODE -ne 0) { Write-Host \"forever-wander a quitté avec le code $LASTEXITCODE\"; Read-Host 'Entrée pour fermer' }; exit",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "PATH": "C:/msys64/ucrt64/bin;${env:PATH}",
+                "VK_LAYER_PATH": "C:/msys64/ucrt64/bin",
+                "DISABLE_GALAXY_OVERLAY": "1",
+                "DISABLE_GALAXY_OVERLAY_VERBOSE": "1",
+                "DISABLE_GALAXY_OVERLAY_DEBUG": "1"
+            },
+            "preLaunchTask": "wow: build Debug"
+        },
+        {
+            // Avec gdb, pour les points d'arrêt (démarrage plus lent).
+            "name": "Forever Wander (Debug + gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/debug/forever-wander.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "environment": [
+                { "name": "PATH", "value": "C:/msys64/ucrt64/bin;${env:PATH}" },
+                { "name": "VK_LAYER_PATH", "value": "C:/msys64/ucrt64/bin" },
+                { "name": "DISABLE_GALAXY_OVERLAY", "value": "1" },
+                { "name": "DISABLE_GALAXY_OVERLAY_VERBOSE", "value": "1" },
+                { "name": "DISABLE_GALAXY_OVERLAY_DEBUG", "value": "1" }
+            ],
+            "externalConsole": false,
+            "MIMode": "gdb",
+            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
+            "setupCommands": [
+                { "description": "Pretty printing", "text": "-enable-pretty-printing", "ignoreFailures": true }
+            ],
+            "preLaunchTask": "wow: build Debug"
+        }
+    ]
+}

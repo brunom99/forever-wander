@@ -1,0 +1,26 @@
+{
+  "version": 5,
+  "configurePresets": [
+    {
+      "name": "debug", "generator": "Ninja", "binaryDir": "${sourceDir}/build/debug",
+      "environment": {
+        "PATH": "C:/msys64/ucrt64/bin;$penv{PATH}",
+        "VK_LAYER_PATH": "C:/msys64/ucrt64/bin"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS_DEBUG": "-Og -g",
+        "CMAKE_CXX_FLAGS_DEBUG": "-Og -g",
+        "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/g++.exe",
+        "CMAKE_PREFIX_PATH": "C:/msys64/ucrt64"
+      }
+    },
+    {"name": "release", "inherits": "debug", "binaryDir": "${sourceDir}/build/release",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}}
+  ],
+  "buildPresets": [
+    {"name": "debug", "configurePreset": "debug"},
+    {"name": "release", "configurePreset": "release"}
+  ]
+}

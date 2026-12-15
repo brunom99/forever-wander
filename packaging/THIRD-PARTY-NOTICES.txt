@@ -1,0 +1,50 @@
+Forever Wander - third-party notices
+====================================
+
+Forever Wander is released under the MIT License (see LICENSE). It is an unofficial fan project, not
+affiliated with or endorsed by Blizzard Entertainment. This package contains no game files: everything
+the viewer shows is read at run time from your own installation of the game.
+
+The full licence texts are in the "licenses" folder.
+
+
+Software built into forever-wander.exe and wowcli.exe
+-----------------------------------------------------
+
+CascLib                   MIT            Copyright (c) 2014 Ladislav Zezula          licenses/CascLib.txt
+                          https://github.com/ladislav-zezula/CascLib (patched, see the project's README)
+SDL3                      zlib           Copyright (C) 1997-2026 Sam Lantinga        licenses/SDL3.txt
+                          https://libsdl.org
+Dear ImGui                MIT            Copyright (c) Omar Cornut                   licenses/DearImGui.txt
+                          https://github.com/ocornut/imgui
+Vulkan Memory Allocator   MIT            Copyright (c) Advanced Micro Devices, Inc.  licenses/VulkanMemoryAllocator.txt
+                          https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
+GLM                       MIT            Copyright (c) G-Truc Creation               licenses/GLM.txt
+                          https://github.com/g-truc/glm
+stb_vorbis, stb_image_write   public domain (Sean Barrett)   https://github.com/nothings/stb
+dr_mp3                    public domain (David Reid)         https://github.com/mackron/dr_libs
+
+
+DLLs shipped next to the executables (from MSYS2 UCRT64)
+--------------------------------------------------------
+
+zlib1.dll                 zlib           Copyright (C) Jean-loup Gailly and Mark Adler   licenses/zlib.txt
+libwinpthread-1.dll       MIT            Copyright (c) mingw-w64 project                 licenses/winpthreads.txt
+
+
+Creature data: data/creatures.bin
+---------------------------------
+
+data/creatures.bin (creature spawn positions, patrol paths, levels, names and equipment) is derived
+from the world database of the VMaNGOS project, https://github.com/vmangos/core, which is distributed
+under the GNU General Public License, version 2 (licenses/GPL-2.0.txt). The file is distributed under
+the same licence.
+
+It was produced from the "db_latest" SQLite snapshot
+(https://github.com/vmangos/core/releases/tag/db_latest) by the script tools/vmangos_creatures.py in
+the Forever Wander source repository, https://github.com/brunom99/forever-wander. To rebuild it
+yourself:
+
+    python tools/vmangos_creatures.py <sqlite-dump/mangos.sqlite>
+
+The viewer runs without this file; delete the "data" folder to see the world without creatures.

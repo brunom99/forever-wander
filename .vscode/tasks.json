@@ -1,0 +1,53 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "wow: configure Debug",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--preset", "debug"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PATH": "C:/msys64/ucrt64/bin;${env:PATH}" }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "wow: build Debug",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--build", "--preset", "debug", "--parallel"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PATH": "C:/msys64/ucrt64/bin;${env:PATH}" }
+            },
+            "dependsOn": "wow: configure Debug",
+            "problemMatcher": ["$gcc"],
+            "group": "build"
+        },
+        {
+            "label": "wow: configure Release",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--preset", "release"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PATH": "C:/msys64/ucrt64/bin;${env:PATH}" }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "wow: build Release",
+            "type": "process",
+            "command": "cmake",
+            "args": ["--build", "--preset", "release", "--parallel"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PATH": "C:/msys64/ucrt64/bin;${env:PATH}" }
+            },
+            "dependsOn": "wow: configure Release",
+            "problemMatcher": ["$gcc"],
+            "group": { "kind": "build", "isDefault": true }
+        }
+    ]
+}
