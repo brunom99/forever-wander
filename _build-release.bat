@@ -11,7 +11,7 @@ set "ROOT=%~dp0"
 set "UCRT=C:\msys64\ucrt64\bin"
 set "BUILD=%ROOT%build\release"
 set "DIST=%ROOT%dist\ForeverWander"
-set "VERSION=1.0"
+set "VERSION=1.1"
 set "ZIP=%ROOT%dist\ForeverWander-%VERSION%-windows-x64.zip"
 
 if not exist "%UCRT%\g++.exe" (
