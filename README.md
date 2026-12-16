@@ -200,6 +200,7 @@ Movement uses physical key positions: **W A S D** on a QWERTY keyboard (Z Q S D 
 | Left mouse button (hold) | look around; orbit the camera around the bird without turning it (character) |
 | Shift | faster (x5 free camera, x4 character in flight; on the ground the mount always runs) |
 | Mouse wheel, + / - | speed (free camera); zoom (character) |
+| R | unstuck: teleport the mount 30 yards up, in flight (character) |
 | F1 | toggle free camera / character mode |
 | Esc (or F2) | show / hide the settings panel |
 | F11 | toggle fullscreen |
@@ -217,6 +218,7 @@ An Xbox-style controller is detected when plugged in, in character and free came
 | RB / LB | climb fast / descend |
 | RT | speed up (analog) |
 | LT | dive |
+| Back | unstuck: teleport the mount 30 yards up, in flight |
 
 The UI panel has toggles for every feature, the time of day, view distance and sound volumes. The full
 state is saved to `%APPDATA%\ForeverWander\save.ini` on exit and restored on the next start; command-line

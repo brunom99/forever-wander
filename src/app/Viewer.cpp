@@ -491,6 +491,10 @@ void Viewer::handleEvent(const SDL_Event& event) {
             openGamepad();  // une autre encore branchée ?
         }
         break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        // Back (View) : déblocage, l'oiseau est téléporté plus haut.
+        if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) unstuckCharacter();
+        break;
     case SDL_EVENT_QUIT:
         running_ = false;
         break;
@@ -544,6 +548,8 @@ void Viewer::handleEvent(const SDL_Event& event) {
         if (loading_ || (gui_->wantsKeyboard() && !mouseLook_)) break;  // F11 seul pendant le chargement
         // F1 : vol libre / mode personnage (Tab ne fait rien : Alt+Tab ne doit pas changer de vue).
         if (event.key.scancode == SDL_SCANCODE_F1 && !event.key.repeat) setCharacterMode(!characterMode_);
+        // R : déblocage, l'oiseau est téléporté plus haut (comme Back sur la manette).
+        if (event.key.scancode == SDL_SCANCODE_R && !event.key.repeat) unstuckCharacter();
         // + et - (pavé numérique, ou touches du clavier principal quelle que soit la disposition) : vitesse
         // du personnage en mode personnage, sinon de la caméra libre.
         if (event.key.key == SDLK_KP_PLUS || event.key.key == SDLK_PLUS || event.key.key == SDLK_EQUALS)
@@ -810,6 +816,24 @@ void Viewer::placeBirdAtCamera() {
     }
     characterPlaced_ = true;
     autoPlace_ = false;
+}
+
+void Viewer::unstuckCharacter() {
+    if (!characterMode_ || !characterPlaced_ || loading_) return;
+    // Repart de la surface la plus haute connue sous lui (relief compris : s'il est passé dessous).
+    float base = character_.position.y;
+    if (auto surface = character_.surfaceBelow(*collision_)) base = std::max(base, *surface);
+    character_.position.y = base + kUnstuckLift;
+    character_.velocity = glm::vec3(0.0f);
+    character_.flying = true;
+    character_.grounded = false;
+    character_.swimming = false;
+    character_.steep = false;
+    character_.takingOff = false;
+    character_.landingReady = false;
+    character_.altitude = kUnstuckLift;
+    birdLanding_ = false;
+    std::printf("Déblocage : oiseau téléporté %.0f yards plus haut\n", kUnstuckLift);
 }
 
 void Viewer::updateCharacter(float dt) {

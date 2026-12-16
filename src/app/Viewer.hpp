@@ -132,6 +132,10 @@ private:
     void updateCreatures(float dt);
     // Pose l'oiseau devant la caméra (là où elle le regarderait en orbite) : la vue ne saute pas.
     void placeBirdAtCamera();
+    // Touche R / bouton Back de la manette : téléporte l'oiseau kUnstuckLift yards plus haut, en vol,
+    // pour le sortir d'une position bloquée (coincé dans un mur, sous le relief...).
+    void unstuckCharacter();
+    static constexpr float kUnstuckLift = 30.0f;
 
     ViewerOptions options_;
     SDL_Window* window_ = nullptr;
