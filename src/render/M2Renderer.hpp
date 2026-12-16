@@ -133,6 +133,9 @@ public:
     // Les instances dont le modèle vient d'arriver n'y figurent qu'à partir de la frame suivante.
     void drawShadow(VkCommandBuffer cmd, const ShadowCascade& cascade, const TerrainDrawParams& params);
     bool idle() const;
+    // Point au-dessus de la géométrie d'une instance (centre en x, z ; haut du modèle), repère du viewer :
+    // étiquettes des créatures. Vide si l'instance n'existe pas, est masquée ou n'est pas encore chargée.
+    std::optional<glm::vec3> instanceTop(uint64_t key) const;
     // Collisions de tous les modèles demandés connues (sans attendre leurs textures ni leur envoi au GPU).
     bool collisionReady() const;
     // Modèles demandés pas encore prêts à l'affichage (lecture, textures ou envoi au GPU en cours).
@@ -165,6 +168,7 @@ private:
         std::vector<M2EffectBatch> effects;
         glm::vec3 center;  // repère du modèle
         float radius = 0.0f;
+        float top = 0.0f;  // haut de la géométrie (repère du modèle, y vers le haut)
         std::shared_ptr<const M2Animation> animation;  // pistes des os et des émetteurs
         bool skinned = false;   // os animés : pose calculée à chaque frame
         uint32_t variants = 1;  // poses décalées dans le temps (les instances ne bougent pas toutes ensemble)

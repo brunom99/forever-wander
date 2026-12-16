@@ -170,11 +170,12 @@ build/release/forever-wander.exe [options]
 | Option | Effect |
 |---|---|
 | `--wow <folder>` / `--product <code>` | override the game folder and CASC product (see above) |
-| `--map <n>` | 0 = Eastern Kingdoms, 1 = Kalimdor, 2 = The Deadmines, 3 = Wailing Caverns, 4 = The Stockade, 5 = Molten Core, 6 = Blackrock Depths |
+| `--map <id>` | start map, by Map.db2 ID or folder name: 0 = Eastern Kingdoms, 1 = Kalimdor, 209 or `tanarisinstance` = Zul'Farrak... (`wowcli maps` lists them) |
 | `--pos <x> <y> <z>` | start position in game coordinates |
 | `--yaw <deg>` / `--pitch <deg>` | start orientation (yaw 0 = north) |
 | `--radius <n>` | view distance in tiles (default 4) |
 | `--time <h>` | time of day, 0 to 24 (default 12); also in the UI, with a day/night cycle |
+| `--names` | show creature names and levels from the start (the **Names** check box) |
 | `--character` | start in character mode (the default when there is no saved state), the mount in front of the camera |
 | `--mount <n>` | mount: 0–4 drake (red, black, blue, bronze, green), 5 gryphon, 6 hippogryph, 7 raven lord (default) |
 | `--flying` | first start: the mount appears in flight rather than on the ground (later starts resume it as it was left) |
@@ -245,7 +246,8 @@ tree's `data` folder; without it the viewer runs without creatures. The file is 
 Kept: spawns present at patch 1.12, outside world events (holidays, invasions), one of each pool's
 alternatives, without invisible triggers. When a spawn has several possible entries, displays or
 equipment sets, one is chosen deterministically from its GUID. The **Creatures** check box shows or hides
-them, **Movement** stops or resumes their wandering and patrols. The file's format changed with the
+them, **Movement** stops or resumes their wandering and patrols, **Names** writes the name, level and
+rank (Elite, Rare, Boss) above the creatures within 60 yards that the camera can see. The file's format changed with the
 weapons: run the script again after updating the viewer.
 
 ## Diagnostic tool
@@ -257,7 +259,9 @@ options. A few commands:
 |---|---|
 | `wowcli locate` | game installations found on this machine |
 | `wowcli info` | storage summary |
-| `wowcli map <n>` | tiles present on a map |
+| `wowcli maps` | the map catalog (continents, dungeons, raids, battlegrounds) and where each one starts |
+| `wowcli mapdb` | raw rows of Map.db2 |
+| `wowcli map <id>` | tiles present on a map (Map.db2 ID or folder name, as for every `<n>` below) |
 | `wowcli adt <n> <x> <y>`, `wowcli doodads <n> <x> <y>`, `wowcli wmos <n> <x> <y>` | content of a tile |
 | `wowcli wmo <fdid>`, `wowcli m2 <fdid>...` | load a building or models and print what was parsed |
 | `wowcli blp <fdid> <out.png>` | decode a texture |
@@ -273,6 +277,12 @@ options. A few commands:
 The local storage carries no file names. File data IDs (maps, dungeons) come from the community
 listfile ([wowdev/wow-listfile](https://github.com/wowdev/wow-listfile)), and table layouts from
 [WoWDBDefs](https://github.com/wowdev/WoWDBDefs).
+
+The map menu is built from the client's Map.db2: every continent, dungeon, raid and battleground whose
+WDT can be read, test maps left out. Map.db2 does not say where to stand inside an instance: the entrances
+of the original dungeons and raids come from the `areatrigger_teleport` table of the server emulators
+([AzerothCore](https://github.com/azerothcore/azerothcore-wotlk)). Other maps start above the middle of
+their tiles, or of their single building.
 
 ## Project layout
 

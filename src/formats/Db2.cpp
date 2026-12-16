@@ -111,11 +111,21 @@ std::optional<Db2> Db2::parse(std::vector<uint8_t> bytes) {
     }
 
     // Sections : enregistrements, chaînes, liste d'IDs, table de copie, relations.
+    // Les offsets de chaînes supposent les enregistrements de toutes les sections mis bout à bout,
+    // suivis de toutes les tables de chaînes.
+    size_t recordsBefore = 0, stringsBefore = 0;
+    for (const auto& sh : headers) db.totalRecordBytes_ += size_t(sh.recordCount) * recordSize;
     for (uint32_t s = 0; s < sectionCount; ++s) {
         const SectionHeader& sh = headers[s];
         Section section;
         section.recordsOffset = sh.fileOffset;
         section.recordCount = sh.recordCount;
+        section.recordsBefore = recordsBefore;
+        section.stringsOffset = size_t(sh.fileOffset) + size_t(sh.recordCount) * recordSize;
+        section.stringsBefore = stringsBefore;
+        section.stringsSize = sh.stringTableSize;
+        recordsBefore += size_t(sh.recordCount) * recordSize;
+        stringsBefore += sh.stringTableSize;
         size_t p = size_t(sh.fileOffset) + size_t(sh.recordCount) * recordSize + sh.stringTableSize;
         if (size_t(sh.fileOffset) + size_t(sh.recordCount) * recordSize > d.size()) return std::nullopt;
         const size_t idList = p;
@@ -134,7 +144,9 @@ std::optional<Db2> Db2::parse(std::vector<uint8_t> bytes) {
             Row row{0, s, r};
             if (flags & kFlagIdList) row.id = sh.idListSize >= (r + 1) * 4 ? at<uint32_t>(d, idList + r * 4) : 0;
             else row.id = db.get(row, idIndex);
-            if (row.id == 0) continue;  // section chiffrée (lue comme des zéros)
+            // Section chiffrée sans clé : lue comme des zéros. Ailleurs l'ID 0 est une vraie ligne
+            // (Map.db2 : les Royaumes de l'Est), gardée dans rows() mais pas dans find().
+            if (row.id == 0 && (sh.keyHash != 0 || db.get(row, 0) == 0)) continue;
             db.rowById_[row.id] = db.rows_.size();
             db.rows_.push_back(row);
         }
@@ -153,6 +165,7 @@ std::optional<Db2> Db2::parse(std::vector<uint8_t> bytes) {
 }
 
 const Db2::Row* Db2::find(uint32_t id) const {
+    if (id == 0) return nullptr;  // 0 : « aucun » dans les clés étrangères
     auto it = rowById_.find(id);
     return it == rowById_.end() ? nullptr : &rows_[it->second];
 }
@@ -207,6 +220,28 @@ uint32_t Db2::get(const Row& row, uint32_t field, uint32_t arrayIndex) const {
 
 float Db2::getFloat(const Row& row, uint32_t field, uint32_t arrayIndex) const {
     return std::bit_cast<float>(get(row, field, arrayIndex));
+}
+
+std::string Db2::getString(const Row& row, uint32_t field) const {
+    if (field >= fields_.size() || row.section >= sections_.size()) return {};
+    const uint32_t value = get(row, field);
+    if (value == 0) return {};
+    const Section& own = sections_[row.section];
+    // Position du champ dans la suite virtuelle des enregistrements, puis dans celle des chaînes.
+    const size_t fieldPos = own.recordsBefore + size_t(row.index) * recordSize_ + fields_[field].offsetBits / 8;
+    const size_t target = fieldPos + value;
+    if (target < totalRecordBytes_) return {};
+    const size_t inStrings = target - totalRecordBytes_;
+    for (const Section& s : sections_) {
+        if (inStrings < s.stringsBefore || inStrings >= s.stringsBefore + s.stringsSize) continue;
+        const size_t begin = s.stringsOffset + (inStrings - s.stringsBefore);
+        const size_t end = s.stringsOffset + s.stringsSize;
+        if (end > bytes_.size()) return {};
+        size_t e = begin;
+        while (e < end && bytes_[e] != 0) ++e;
+        return std::string(reinterpret_cast<const char*>(bytes_.data() + begin), e - begin);
+    }
+    return {};
 }
 
 uint32_t Db2::relation(const Row& row) const {

@@ -183,6 +183,8 @@ Viewer::Viewer(const ViewerOptions& options) : options_(options), viewRadius_(op
         options_.product = game->product;
     }
     storage_ = std::make_unique<CascStorage>(options_.installPath, options_.product);
+    maps_ = loadMapCatalog(*storage_);
+    std::printf("%zu cartes\n", maps_.size());
 
     // État de la dernière session : les options absentes de la ligne de commande sont reprises.
     SavedState saved;
@@ -193,7 +195,13 @@ Viewer::Viewer(const ViewerOptions& options) : options_(options), viewRadius_(op
         const uint32_t given = options_.given;
         const bool placeGiven = given & (O::kGivenMap | O::kGivenPos);
         if (!placeGiven) {
-            if (auto m = saved.getInt("map"); m && *m >= 0 && *m < int(knownMaps().size())) options_.mapIndex = *m;
+            if (auto id = saved.getInt("mapId"); id && *id >= 0) {
+                options_.map = std::to_string(*id);
+            } else if (auto m = saved.getInt("map"); m && *m >= 0 && *m < 7) {
+                // Anciennes sauvegardes : index dans la liste fixe d'avant le catalogue.
+                constexpr int kLegacyIds[] = {0, 1, 36, 43, 34, 409, 230};
+                options_.map = std::to_string(kLegacyIds[*m]);
+            }
             auto x = saved.getFloat("camera.x"), y = saved.getFloat("camera.y"), z = saved.getFloat("camera.z");
             if (x && y && z) options_.startPosition = glm::vec3(*x, *y, *z);
         }
@@ -290,13 +298,19 @@ Viewer::Viewer(const ViewerOptions& options) : options_(options), viewRadius_(op
 
     camera_.yaw = glm::radians(options_.startYawDegrees);
     camera_.pitch = glm::radians(options_.startPitchDegrees);
-    loadMap(options_.mapIndex, options_.startPosition);
+    int startMap = findMap(maps_, options_.map);
+    if (startMap < 0) {
+        std::fprintf(stderr, "Carte inconnue : %s (Royaumes de l'Est à la place)\n", options_.map.c_str());
+        startMap = std::max(findMapById(maps_, 0), 0);
+    }
+    loadMap(startMap, options_.startPosition);
     // Mode oiseau : demandé, ou par défaut sans sauvegarde (sauf captures de test, en vol libre).
     if (options_.characterMode || (!restored && options_.capturePath.empty())) {
         characterMode_ = true;
         autoPlace_ = autoPlaceWait_ = true;
     }
     if (restored) restoreView(saved);
+    if (options_.creatureLabels) creatureLabels_ = true;
     if (options_.mount >= 0) mount_ = std::min(options_.mount, kMountCount - 1);
     if (options_.ambianceOff & 1) terrainShadows_ = false;
     if (options_.ambianceOff & 2) glows_ = false;
@@ -335,7 +349,7 @@ Viewer::~Viewer() {
 }
 
 void Viewer::loadMap(int index, std::optional<glm::vec3> wowPosition) {
-    const auto& maps = knownMaps();
+    const auto& maps = maps_;
     if (index < 0 || index >= int(maps.size())) throw std::runtime_error("Index de carte invalide");
     const MapInfo& map = maps[size_t(index)];
 
@@ -355,6 +369,7 @@ void Viewer::loadMap(int index, std::optional<glm::vec3> wowPosition) {
     groundState_.clear();
     tileAreas_.clear();
     if (soundScene_) soundScene_->setMap(map.mapId);
+    currentArea_ = 0;  // la musique de l'ancienne carte ne doit pas continuer dans la nouvelle
     collision_->clear();
     shadows_->clear();
     // L'oiseau (instance supprimée avec les doodads) est reposé devant la caméra une fois la nouvelle
@@ -376,7 +391,7 @@ void Viewer::loadMap(int index, std::optional<glm::vec3> wowPosition) {
     mapIndex_ = index;
     if (wdt_->globalWmo) wmos_->addTile(-1, {*wdt_->globalWmo});  // donjon : un seul bâtiment, sans terrain
 
-    camera_.position = fromWow(wowPosition.value_or(glm::vec3(map.startX, map.startY, map.startZ)));
+    camera_.position = fromWow(wowPosition ? *wowPosition : defaultStart(*storage_, map, *wdt_));
     // Carte déjà visitée (sans position imposée) : on reprend là où on l'avait quittée.
     if (auto it = mapPlaces_.find(map.directory); !wowPosition && it != mapPlaces_.end()) {
         const MapPlace& place = it->second;
@@ -398,7 +413,7 @@ void Viewer::loadMap(int index, std::optional<glm::vec3> wowPosition) {
     teleport_[0] = w.x;
     teleport_[1] = w.y;
     teleport_[2] = w.z;
-    std::printf("Carte : %s (%d tuiles)\n", map.name, wdt_->tileCount());
+    std::printf("Carte : %s [%u] (%d tuiles)\n", map.name.c_str(), map.mapId, wdt_->tileCount());
 }
 
 uint32_t Viewer::areaAt(const glm::vec3& position) const {
@@ -420,10 +435,14 @@ void Viewer::updateSound() {
         soundScene_->clear();
         return;
     }
-    // Zone sous la caméra ; une carte sans terrain (donjon) prend la zone principale de la carte.
+    // Zone sous la caméra ; une carte sans terrain (donjon), ou une zone pas encore connue sur cette
+    // carte, prend la zone principale de la carte.
     uint32_t area = areaAt(camera_.position);
-    if (area == 0 && wdt_ && wdt_->globalWmo) area = zoneSounds_->mapArea(knownMaps()[size_t(mapIndex_)].mapId);
-    if (area != 0) currentArea_ = area;  // hors des tuiles chargées : on garde la dernière zone
+    if (area == 0 && ((wdt_ && wdt_->globalWmo) || currentArea_ == 0))
+        area = zoneSounds_->mapArea(maps_[size_t(mapIndex_)].mapId);
+    // Hors des tuiles chargées : on garde la dernière zone de la carte. currentArea_ est remis à 0 à
+    // chaque changement de carte : sans zone trouvée, silence plutôt que la musique de l'ancienne carte.
+    if (area != 0) currentArea_ = area;
     const bool night = hours_ < 6.0f || hours_ >= 21.0f;
     audio_->setZone(zoneSounds_->lookup(currentArea_), night);
     audio_->setVolumes(sound_, volumeMaster_, volumeMusic_, volumeAmbience_, volumeEffects_);
@@ -571,6 +590,7 @@ void Viewer::restoreView(const SavedState& s) {
     s.read("buildings", buildings_);
     s.read("doodads", showDoodads_);
     s.read("creatures", showCreatures_);
+    s.read("creatureLabels", creatureLabels_);
     s.read("creatures.motion", creatureMotion_);
     s.read("wireframe", wireframe_);
     s.read("shadows", terrainShadows_);
@@ -651,7 +671,7 @@ Viewer::MapPlace Viewer::currentPlace() const {
 }
 
 void Viewer::readMapPlaces(const SavedState& s) {
-    for (const MapInfo& map : knownMaps()) {
+    for (const MapInfo& map : maps_) {
         const std::string k = std::string("place.") + map.directory + ".";
         auto x = s.getFloat(k + "x"), y = s.getFloat(k + "y"), z = s.getFloat(k + "z");
         if (!x || !y || !z) continue;
@@ -676,7 +696,7 @@ void Viewer::saveViewerState() const {
     SavedState s;
     // Position sur chaque carte visitée (la carte courante : position actuelle).
     auto places = mapPlaces_;
-    if (mapIndex_ >= 0) places[knownMaps()[size_t(mapIndex_)].directory] = currentPlace();
+    if (mapIndex_ >= 0) places[maps_[size_t(mapIndex_)].directory] = currentPlace();
     for (const auto& [directory, place] : places) {
         const std::string k = "place." + directory + ".";
         s.set(k + "x", place.camera.x);
@@ -694,7 +714,7 @@ void Viewer::saveViewerState() const {
         }
     }
     const glm::vec3 cam = toWow(camera_.position);
-    s.set("map", mapIndex_);
+    if (mapIndex_ >= 0) s.set("mapId", int(maps_[size_t(mapIndex_)].mapId));
     s.set("camera.x", cam.x);
     s.set("camera.y", cam.y);
     s.set("camera.z", cam.z);
@@ -710,6 +730,7 @@ void Viewer::saveViewerState() const {
     s.set("buildings", buildings_);
     s.set("doodads", showDoodads_);
     s.set("creatures", showCreatures_);
+    s.set("creatureLabels", creatureLabels_);
     s.set("creatures.motion", creatureMotion_);
     s.set("wireframe", wireframe_);
     s.set("shadows", terrainShadows_);
@@ -1170,7 +1191,7 @@ bool Viewer::finalizeTile(int key, TerrainTile& tile) {
 
 void Viewer::addCreatures(int key) {
     if (!creatures_ || !creatureDisplays_ || mapIndex_ < 0) return;
-    const uint32_t map = knownMaps()[size_t(mapIndex_)].mapId;
+    const uint32_t map = maps_[size_t(mapIndex_)].mapId;
     CreatureTile& tile = creatureTiles_[key];  // aussi sans créature : la tuile est traitée
     tile = {};
     std::vector<uint32_t> spawns = creatures_->inTile(map, key);
@@ -1198,6 +1219,7 @@ void Viewer::addCreatures(int key) {
         instance.collision = false;
         list.push_back(instance);
         tile.unlit.emplace_back(instance.key, glm::vec3(m[3]));
+        tile.labeled.emplace_back(instance.key, index);
         // Objets portés : suivent un point d'attache de la créature.
         items.clear();
         creatureItems(s, items);
@@ -1393,10 +1415,21 @@ void Viewer::updateStreaming() {
     // proche d'abord.
     if (creaturesShown_ && !loading_) {
         int nearest = -1;
-        for (int key : terrain_->residentKeys())
+        auto consider = [&](int key) {
             if (tileDistance(key) < kCreatureTileAdd * kTileSize && !creatureTiles_.contains(key) &&
                 (nearest < 0 || tileDistance(key) < tileDistance(nearest)))
                 nearest = key;
+        };
+        if (wdt_ && wdt_->globalWmo) {
+            // Donjon sans terrain (un seul bâtiment, chargé d'emblée) : les tuiles autour de la caméra,
+            // découpage dans lequel les créatures sont rangées.
+            const int cx = int(std::floor(cam.x / kTileSize)), cy = int(std::floor(cam.y / kTileSize));
+            for (int y = cy - 2; y <= cy + 2; ++y)
+                for (int x = cx - 2; x <= cx + 2; ++x)
+                    if (x >= 0 && y >= 0 && x < kMapTiles && y < kMapTiles) consider(tileKey(x, y));
+        } else {
+            for (int key : terrain_->residentKeys()) consider(key);
+        }
         if (nearest >= 0) addCreatures(nearest);
     }
 
@@ -1437,6 +1470,102 @@ void Viewer::updateStreaming() {
     streamer_->setWanted(keys);
 }
 
+void Viewer::drawCreatureLabels() {
+    if (!creatureLabels_ || !creaturesShown_ || !creatures_ || (options_.ambianceOff & 8)) return;
+    constexpr float kRange = 60.0f;  // yards
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    if (screen.x <= 0.0f || screen.y <= 0.0f) return;
+    const glm::mat4 viewProj = camera_.projection(screen.x / screen.y, 1000.0f) * camera_.view();
+
+    struct Label {
+        float x, y, distance, alpha;
+        const char* name;
+        std::string level;
+        ImU32 levelColor;
+        ImVec2 nameSize, levelSize;
+        float left, right, top, bottom;  // rectangle à l'écran, une fois placé
+    };
+    std::vector<Label> labels;
+    // Police vectorielle agrandie (la police de l'interface, en pixels, devient floue à l'échelle).
+    ImFont* font = gui_->scalableFont() ? gui_->scalableFont() : ImGui::GetFont();
+    constexpr float kNameSize = 18.0f, kLevelSize = 16.0f;
+    static const char* const kRanks[] = {"", " Elite", " Rare Elite", " Boss", " Rare"};
+    for (const auto& [key, tile] : creatureTiles_)
+        for (const auto& [instance, index] : tile.labeled) {
+            const auto top = doodads_->instanceTop(instance);
+            if (!top) continue;
+            const glm::vec3 anchor = *top + glm::vec3(0.0f, 0.4f, 0.0f);
+            const glm::vec3 toLabel = anchor - camera_.position;
+            const float distance = glm::length(toLabel);
+            if (distance > kRange || distance < 0.5f) continue;
+            const glm::vec4 clip = viewProj * glm::vec4(anchor, 1.0f);
+            if (clip.w <= 0.0f) continue;
+            const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+            if (std::abs(ndc.x) > 1.1f || std::abs(ndc.y) > 1.1f) continue;
+            // Caché derrière un mur, le sol ou un bâtiment.
+            if (auto hit = collision_->raycast(camera_.position, toLabel / distance, distance);
+                hit && hit->distance < distance - 0.5f)
+                continue;
+            const CreatureSpawn& s = creatures_->spawns()[index];
+            const CreatureTemplate* t = creatures_->findTemplate(s.entry);
+            if (!t) continue;
+            // Niveau tiré dans la plage du modèle, comme le serveur, mais stable pour un même spawn.
+            const int span = std::max(int(t->levelMax) - int(t->levelMin), 0);
+            const int lvl = int(t->levelMin) + int(s.guid % uint32_t(span + 1));
+            Label l;
+            l.x = (ndc.x * 0.5f + 0.5f) * screen.x;
+            l.y = (ndc.y * 0.5f + 0.5f) * screen.y;
+            l.distance = distance;
+            l.alpha = 1.0f - glm::smoothstep(kRange * 0.75f, kRange, distance);
+            l.name = t->name;
+            l.level = std::string("Level ") + (t->rank == 3 ? std::string("??") : std::to_string(lvl)) +
+                      (t->rank < 5 ? kRanks[t->rank] : "");
+            l.levelColor = t->rank == 3   ? IM_COL32(255, 110, 90, 255)
+                           : t->rank != 0 ? IM_COL32(255, 205, 70, 255)
+                                          : IM_COL32(200, 200, 200, 255);
+            l.nameSize = font->CalcTextSizeA(kNameSize, FLT_MAX, 0.0f, l.name);
+            l.levelSize = font->CalcTextSizeA(kLevelSize, FLT_MAX, 0.0f, l.level.c_str());
+            labels.push_back(std::move(l));
+        }
+
+    // Placement : les plus proches d'abord ; une étiquette qui en chevauche une déjà placée remonte
+    // au-dessus d'elle (groupes serrés).
+    std::sort(labels.begin(), labels.end(), [](const Label& a, const Label& b) { return a.distance < b.distance; });
+    for (size_t i = 0; i < labels.size(); ++i) {
+        Label& l = labels[i];
+        const float w = std::max(l.nameSize.x, l.levelSize.x) + 4.0f, h = l.nameSize.y + l.levelSize.y + 1.0f;
+        l.left = l.x - w * 0.5f;
+        l.right = l.x + w * 0.5f;
+        l.bottom = l.y;
+        l.top = l.y - h;
+        for (bool moved = true; moved;) {
+            moved = false;
+            for (size_t j = 0; j < i; ++j) {
+                const Label& o = labels[j];
+                if (l.right <= o.left || l.left >= o.right || l.bottom <= o.top || l.top >= o.bottom) continue;
+                l.bottom = o.top;
+                l.top = l.bottom - h;
+                moved = true;
+            }
+        }
+    }
+
+    // Dessin : les plus lointaines d'abord, les proches par-dessus.
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    auto text = [&](float fontSize, float cx, float y, ImU32 color, float alpha, const char* s, ImVec2 size) {
+        const ImVec2 p(std::round(cx - size.x * 0.5f), std::round(y));
+        const ImU32 shadow = IM_COL32(0, 0, 0, int(220 * alpha));
+        draw->AddText(font, fontSize, ImVec2(p.x + 1.0f, p.y + 1.0f), shadow, s);
+        draw->AddText(font, fontSize, ImVec2(p.x + 1.5f, p.y + 1.5f), shadow, s);
+        draw->AddText(font, fontSize, p, (color & ~IM_COL32_A_MASK) | (ImU32(255 * alpha) << IM_COL32_A_SHIFT), s);
+    };
+    for (auto it = labels.rbegin(); it != labels.rend(); ++it) {
+        text(kNameSize, it->x, it->top, IM_COL32(255, 255, 255, 255), it->alpha, it->name, it->nameSize);
+        text(kLevelSize, it->x, it->top + it->nameSize.y + 1.0f, it->levelColor, it->alpha, it->level.c_str(),
+             it->levelSize);
+    }
+}
+
 void Viewer::drawGui() {
     if (!showGui_) return;
     const ImGuiIO& io = ImGui::GetIO();
@@ -1446,10 +1575,16 @@ void Viewer::drawGui() {
     ImGui::Text("%.0f FPS (%.2f ms)", io.Framerate, 1000.0f / std::max(io.Framerate, 1.0f));
     ImGui::Separator();
 
-    const auto& maps = knownMaps();
-    if (ImGui::BeginCombo("Map", maps[size_t(mapIndex_)].name)) {
-        for (int i = 0; i < int(maps.size()); ++i)
-            if (ImGui::Selectable(maps[size_t(i)].name, i == mapIndex_) && i != mapIndex_) loadMap(i, std::nullopt);
+    if (ImGui::BeginCombo("Map", maps_[size_t(mapIndex_)].name.c_str(), ImGuiComboFlags_HeightLarge)) {
+        // Groupées par catégorie (le catalogue est trié ainsi) : continents, donjons, raids, champs de bataille.
+        for (int i = 0; i < int(maps_.size()); ++i) {
+            const MapInfo& m = maps_[size_t(i)];
+            if (i == 0 || maps_[size_t(i - 1)].kind != m.kind) ImGui::SeparatorText(mapKindLabel(m.kind));
+            ImGui::PushID(i);
+            if (ImGui::Selectable(m.name.c_str(), i == mapIndex_) && i != mapIndex_) loadMap(i, std::nullopt);
+            if (i == mapIndex_) ImGui::SetItemDefaultFocus();
+            ImGui::PopID();
+        }
         ImGui::EndCombo();
     }
 
@@ -1517,6 +1652,9 @@ void Viewer::drawGui() {
         }
         ImGui::SameLine();
         ImGui::Checkbox("Movement", &creatureMotion_);
+        ImGui::SameLine();
+        ImGui::Checkbox("Names", &creatureLabels_);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Name, level and rank (elite, rare, boss) above nearby creatures");
     }
     ImGui::SliderFloat("Time", &hours_, 0.0f, 24.0f, "%.1f h");
     ImGui::SameLine();
@@ -1753,6 +1891,7 @@ int Viewer::run() {
         }
 
         gui_->newFrame();
+        if (!loading_) drawCreatureLabels();
         if (!loading_) drawGui();
         drawLoadingScreen();
 
@@ -1770,7 +1909,7 @@ int Viewer::run() {
         const float viewEnd = (float(viewRadius_) - 0.25f) * kTileSize;
 
         // Éclairage du lieu et de l'heure (tables du jeu), soleil, brouillard.
-        const MapInfo& map = knownMaps()[size_t(mapIndex_)];
+        const MapInfo& map = maps_[size_t(mapIndex_)];
         const LightingState light =
             lighting_ ? lighting_->sample(map.mapId, toWow(camera_.position), hours_) : LightingState{};
         const glm::vec3 sun = sunDirection(hours_);

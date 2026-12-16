@@ -21,6 +21,7 @@ add_library(wowdata STATIC
     src/formats/Blp.cpp
     src/world/Creatures.cpp
     src/world/CreatureMovement.cpp
+    src/world/Maps.cpp
 )
 target_include_directories(wowdata PUBLIC src)
 target_link_libraries(wowdata PUBLIC casc_static glm::glm)

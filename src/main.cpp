@@ -3,7 +3,8 @@
 // Options :
 //   --wow <dossier>        dossier du jeu (défaut : détection automatique par le registre et Battle.net)
 //   --product <code>       produit CASC (défaut : wowf s'il est installé, sinon le premier trouvé)
-//   --map <index>          0 = Royaumes de l'Est, 1 = Kalimdor
+//   --map <id|dossier>     carte (ID de Map.db2 ou dossier) : 0 = Royaumes de l'Est, 1 = Kalimdor,
+//                          209 ou tanarisinstance = Zul'Farrak... (wowcli maps : la liste)
 //   --pos <x> <y> <z>      position de départ en coordonnées du jeu
 //   --yaw <deg> --pitch <deg>
 //   --time <heures>                  heure du jour (0 à 24, 12 par défaut)
@@ -31,6 +32,7 @@
 //   --nosave                         n'écrit pas l'état à la fermeture
 //   --save / --restore               tests : sauvegarde / restaure même avec --capture
 //   Sans --fresh, l'état de la dernière session est restauré ; les options données ici priment.
+//   --names                          nom, niveau et rang (élite) au-dessus des créatures proches
 //   --character                      mode personnage, posé au sol sous la position de départ
 //   --mount <n>                      test : monture (0 drake rouge… 5 griffon, 6 hippogriffe, 7 corbeau)
 //   --flying                         premier lancement : la monture apparaît en vol (par défaut : au sol)
@@ -74,7 +76,7 @@ int main(int argc, char** argv) {
         const char* a = argv[i];
         if (!std::strcmp(a, "--wow")) { need(i, 1); options.installPath = argv[++i]; }
         else if (!std::strcmp(a, "--product")) { need(i, 1); options.product = argv[++i]; }
-        else if (!std::strcmp(a, "--map")) { need(i, 1); options.mapIndex = std::stoi(argv[++i]); options.given |= G::kGivenMap; }
+        else if (!std::strcmp(a, "--map")) { need(i, 1); options.map = argv[++i]; options.given |= G::kGivenMap; }
         else if (!std::strcmp(a, "--pos")) {
             need(i, 3);
             options.startPosition = glm::vec3(std::stof(argv[i + 1]), std::stof(argv[i + 2]), std::stof(argv[i + 3]));
@@ -100,6 +102,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(a, "--capturedelay")) { need(i, 1); options.captureFrames = std::max(1, std::stoi(argv[++i])); }
         else if (!std::strcmp(a, "--nosound")) options.sound = false;
         else if (!std::strcmp(a, "--sound")) forceSound = true;
+        else if (!std::strcmp(a, "--names")) options.creatureLabels = true;
         else if (!std::strcmp(a, "--character")) { options.characterMode = true; options.given |= G::kGivenCharacter; }
         else if (!std::strcmp(a, "--fresh")) options.restoreState = false;
         else if (!std::strcmp(a, "--noshadows")) options.ambianceOff |= 1;

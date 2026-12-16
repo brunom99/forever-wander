@@ -1,7 +1,8 @@
 // Outil de diagnostic : vérifie la lecture du stockage CASC et des cartes.
 //   wowcli [--wow <dossier>] [--product <code>] info
-//   wowcli ... map <index>            grille des tuiles d'une carte
-//   wowcli ... adt <index> <x> <y>    détails d'une tuile
+//   wowcli ... maps                   cartes du catalogue (Map.db2) et leur point de départ
+//   wowcli ... map <carte>            grille des tuiles d'une carte (ID de Map.db2 ou dossier)
+//   wowcli ... adt <carte> <x> <y>    détails d'une tuile
 #include <array>
 #include <atomic>
 #include <bit>
@@ -133,7 +134,7 @@ int main(int argc, char** argv) {
         std::printf("Stockage ouvert : %s (%s), %llu fichiers\n", installPath.c_str(), product.c_str(),
                     (unsigned long long)storage.fileCount());
 
-        const auto& maps = knownMaps();
+        const auto maps = loadMapCatalog(storage);
         // db2 <fdid> [lignes] [premier id] : stockage des champs et premières lignes.
         if (args[0] == "db2" && args.size() >= 2) {
             auto bytes = storage.read(uint32_t(std::stoul(args[1])));
@@ -159,6 +160,18 @@ int main(int argc, char** argv) {
                     if (std::abs(fv) > 1e-3f && std::abs(fv) < 1e6f) std::printf(" [%u]%g", f, fv);
                     else std::printf(" [%u]%u", f, v);
                 }
+                std::printf("\n");
+            }
+            return 0;
+        }
+        // mapdb : lignes brutes de Map.db2 (dossier, nom, champs numériques).
+        if (args[0] == "mapdb") {
+            auto bytes = storage.read(1349477u);
+            auto db = bytes ? Db2::parse(std::move(*bytes)) : std::nullopt;
+            if (!db) { std::printf("Map.db2 illisible\n"); return 1; }
+            for (const auto& row : db->rows()) {
+                std::printf("%4u %-28s %-34s", row.id, db->getString(row, 0).c_str(), db->getString(row, 1).c_str());
+                for (uint32_t f = 7; f < db->fieldCount(); ++f) std::printf(" [%u]%d", f, int(db->get(row, f)));
                 std::printf("\n");
             }
             return 0;
@@ -874,15 +887,53 @@ int main(int argc, char** argv) {
         if (args[0] == "info") {
             for (size_t i = 0; i < maps.size(); ++i) {
                 auto wdt = loadWdt(storage, maps[i]);
-                if (!wdt) { std::printf("[%zu] %s : WDT introuvable\n", i, maps[i].name); continue; }
-                std::printf("[%zu] %s : %d tuiles, MAID=%s, flags=0x%x\n", i, maps[i].name, wdt->tileCount(),
+                if (!wdt) { std::printf("[%u] %s : WDT introuvable\n", maps[i].mapId, maps[i].name.c_str()); continue; }
+                std::printf("[%u] %s : %d tuiles, MAID=%s, flags=0x%x\n", maps[i].mapId, maps[i].name.c_str(), wdt->tileCount(),
                             wdt->hasFileDataIds ? "oui" : "non", wdt->flags);
             }
             return 0;
         }
 
-        const size_t index = args.size() > 1 ? std::stoul(args[1]) : 0;
-        if (index >= maps.size()) { std::fprintf(stderr, "Carte inconnue\n"); return 1; }
+        if (args[0] == "maps") {
+            const auto sounds = ZoneSoundTable::load(storage);
+            const MapKind* kind = nullptr;
+            for (const MapInfo& m : maps) {
+                if (!kind || *kind != m.kind) std::printf("-- %s\n", mapKindLabel(m.kind));
+                kind = &m.kind;
+                auto wdt = loadWdt(storage, m);
+                const glm::vec3 p = wdt ? defaultStart(storage, m, *wdt) : glm::vec3(0.0f);
+                std::printf("%5u  %-24s %-36s %4d tuiles%s  départ (%.1f, %.1f, %.1f)%s\n", m.mapId, m.directory.c_str(),
+                            m.name.c_str(), wdt ? wdt->tileCount() : 0, wdt && wdt->globalWmo ? " + WMO" : "", p.x, p.y,
+                            p.z, m.start ? "" : " calculé");
+                if (sounds) {
+                    const uint32_t area = sounds->mapArea(m.mapId);
+                    const ZoneSounds z = sounds->lookup(area);
+                    std::printf("       zone %u : musique %u (%zu morceaux), ambiance %u\n", area, z.musicSet,
+                                z.music[0].size(), z.ambienceSet);
+                }
+                if (sounds && wdt && !wdt->globalWmo) {
+                    // Zones des chunks de la tuile de départ (MCNK, champ AreaId).
+                    const int tx = int((kMapHalfSize - p.y) / kTileSize), ty = int((kMapHalfSize - p.x) / kTileSize);
+                    std::set<uint32_t> areas;
+                    if (tx >= 0 && ty >= 0 && tx < kMapTiles && ty < kMapTiles)
+                        if (auto bytes = storage.read(wdt->tile(tx, ty).rootAdt)) {
+                            ChunkReader reader(*bytes);
+                            Chunk chunk;
+                            while (reader.next(chunk))
+                                if (chunk.id == fourcc("MCNK")) areas.insert(readAt<uint32_t>(chunk.data, 0x34));
+                        }
+                    for (uint32_t a : areas) {
+                        const ZoneSounds z = sounds->lookup(a);
+                        std::printf("       tuile %d_%d, zone %u (principale %u) : musique %u\n", tx, ty, a,
+                                    sounds->parentArea(a), z.musicSet);
+                    }
+                }
+            }
+            return 0;
+        }
+        const int found = findMap(maps, args.size() > 1 ? args[1] : "0");
+        if (found < 0) { std::fprintf(stderr, "Carte inconnue\n"); return 1; }
+        const size_t index = size_t(found);
         auto wdt = loadWdt(storage, maps[index]);
         if (!wdt) { std::fprintf(stderr, "WDT introuvable\n"); return 1; }
 

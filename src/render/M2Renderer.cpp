@@ -416,6 +416,17 @@ uint32_t M2Renderer::blendedPoseOf(ModelEntry& model, Instance& instance) {
     return instance.blendOffset;
 }
 
+std::optional<glm::vec3> M2Renderer::instanceTop(uint64_t key) const {
+    auto it = instanceIndex_.find(key);
+    if (it == instanceIndex_.end()) return std::nullopt;
+    const Instance& instance = instances_[it->second];
+    const auto& gpu = instance.model->gpu;
+    if (!gpu || instance.hidden) return std::nullopt;
+    const glm::vec3 base = glm::vec3(instance.matrix * glm::vec4(gpu->center.x, 0.0f, gpu->center.z, 1.0f));
+    const glm::vec3 top = glm::vec3(instance.matrix * glm::vec4(gpu->center.x, gpu->top, gpu->center.z, 1.0f));
+    return glm::vec3(base.x, std::max(base.y, top.y), base.z);
+}
+
 bool M2Renderer::moveInstance(uint64_t key, const glm::mat4& matrix) {
     auto it = instanceIndex_.find(key);
     if (it == instanceIndex_.end()) return false;
@@ -668,6 +679,7 @@ void M2Renderer::update() {
         gpu.effects = m.effects;
         gpu.center = (m.boundsMin + m.boundsMax) * 0.5f;
         gpu.radius = m.radius;
+        gpu.top = m.boundsMax.y;
         gpu.animation = m.animation;
         if (m.animation) {
             gpu.skinned = !m.animation->bones.empty();

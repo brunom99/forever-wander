@@ -17,6 +17,7 @@
 #include "world/LiquidTextures.hpp"
 #include "world/CreatureMovement.hpp"
 #include "world/Creatures.hpp"
+#include "world/Maps.hpp"
 #include "world/RiverFlow.hpp"
 
 struct SDL_Window;
@@ -49,7 +50,7 @@ class SoundScene;
 struct ViewerOptions {
     std::string installPath;  // vide : détection automatique (voir GameLocator)
     std::string product;      // vide : produit préféré parmi ceux installés
-    int mapIndex = 0;
+    std::string map = "0";  // carte de départ : ID (Map.db2) ou dossier ; 0 = Royaumes de l'Est
     std::optional<glm::vec3> startPosition;  // coordonnées du jeu (nord, ouest, haut)
     float startYawDegrees = 0.0f;
     float timeOfDay = 12.0f;                 // heures (0 à 24)
@@ -62,6 +63,7 @@ struct ViewerOptions {
     std::string capturePath;                 // capture automatique une fois la vue chargée, puis quitte
     int captureFrames = 90;                  // images calmes (tout chargé) avant la capture (--capturedelay)
     bool sound = true;                       // musique et ambiance (coupées pendant les captures)
+    bool creatureLabels = false;              // --names : nom et niveau au-dessus des créatures
     bool characterMode = false;              // démarre en mode personnage, posé au sol sous la position
     bool autoWalk = false;                   // test : le personnage avance tout seul (avec --character)
     bool autoWalkSprint = false;
@@ -187,6 +189,7 @@ private:
     uint32_t currentArea_ = 0;
     uint32_t areaAt(const glm::vec3& position) const;
     void updateSound();
+    std::vector<MapInfo> maps_;  // catalogue (Map.db2)
     int mapIndex_ = -1;
     // Dernière position connue sur chaque carte (clé : dossier de la carte), coordonnées du jeu :
     // en revenant sur une carte, caméra et personnage reprennent là où on l'a quittée.
@@ -241,9 +244,13 @@ private:
         // Créatures dont l'éclairage (intérieur d'un bâtiment ?) reste à décider, une fois les bâtiments
         // chargés : clé d'instance, position.
         std::vector<std::pair<uint64_t, glm::vec3>> unlit;
+        // Toutes les créatures de la tuile : clé d'instance, index du spawn (étiquettes nom et niveau).
+        std::vector<std::pair<uint64_t, uint32_t>> labeled;
     };
     std::unordered_map<int, CreatureTile> creatureTiles_;  // tuiles chargées
     bool creatureMotion_ = true;  // les créatures errent et patrouillent
+    bool creatureLabels_ = false; // nom, niveau et rang (élite) au-dessus des créatures proches
+    void drawCreatureLabels();
     int creaturesWalking_ = 0;    // de la dernière image
     bool terrainShadows_ = true;  // ombres et occlusion du relief
     bool glows_ = true;           // effets additifs des M2 (lueurs, halos)

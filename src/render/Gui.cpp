@@ -17,6 +17,8 @@ Gui::Gui(SDL_Window* window, VulkanContext& context) : colorFormat_(context.swap
     io.IniFilename = nullptr;
     ImGui::StyleColorsDark();
     ImGui::GetStyle().Alpha = 0.92f;
+    io.Fonts->AddFontDefault();  // interface : la police par défaut, la première ajoutée
+    scalableFont_ = io.Fonts->AddFontDefaultVector();
 
     if (!ImGui_ImplSDL3_InitForVulkan(window)) throw std::runtime_error("ImGui_ImplSDL3_InitForVulkan a échoué");
 

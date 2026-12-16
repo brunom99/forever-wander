@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -26,6 +27,8 @@ public:
 
     uint32_t get(const Row& row, uint32_t field, uint32_t arrayIndex = 0) const;
     float getFloat(const Row& row, uint32_t field, uint32_t arrayIndex = 0) const;
+    // Chaîne d'un champ texte (offset relatif au champ, table de chaînes de la section) ; vide si absente.
+    std::string getString(const Row& row, uint32_t field) const;
     // Clé étrangère portée par la table de relations ($relation$ dans la définition) ; 0 si aucune.
     uint32_t relation(const Row& row) const;
 
@@ -41,6 +44,10 @@ private:
     struct Section {
         size_t recordsOffset = 0;
         uint32_t recordCount = 0;
+        size_t recordsBefore = 0;   // octets d'enregistrements des sections précédentes
+        size_t stringsOffset = 0;   // table de chaînes dans le fichier
+        size_t stringsBefore = 0;   // octets de chaînes des sections précédentes
+        uint32_t stringsSize = 0;
         std::unordered_map<uint32_t, uint32_t> relations;  // index d'enregistrement -> clé étrangère
     };
 
@@ -53,6 +60,7 @@ private:
     std::vector<std::unordered_map<uint32_t, uint32_t>> common_;  // par champ : id -> valeur
     size_t palletBase_ = 0;
     std::vector<Section> sections_;
+    size_t totalRecordBytes_ = 0;
     std::vector<Row> rows_;
     std::unordered_map<uint32_t, size_t> rowById_;
 };

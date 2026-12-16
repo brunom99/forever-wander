@@ -2,46 +2,45 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include <glm/vec3.hpp>
 
 #include "casc/CascStorage.hpp"
 #include "formats/Wdt.hpp"
 
 namespace wow {
 
+// Catégorie d'une carte (Map.db2, InstanceType), dans l'ordre du menu.
+enum class MapKind { Continent, Dungeon, Raid, Battleground };
+const char* mapKindLabel(MapKind kind);
+
 struct MapInfo {
-    const char* name;       // nom affiché
-    const char* directory;  // dossier dans world/maps/
-    uint32_t wdtFileDataId;
-    float startX, startY;   // position de départ, coordonnées du jeu (nord, ouest, haut)
-    float startZ = 250.0f;
-    uint32_t mapId = 0;     // ID de la carte (Map.db2), pour l'éclairage (Light.db2)
+    std::string name;       // nom affiché (Map.db2, langue du client)
+    std::string directory;  // clé de sauvegarde : dossier dans world/maps/, en minuscules
+    uint32_t wdtFileDataId = 0;
+    uint32_t mapId = 0;     // ID de la carte (Map.db2), pour l'éclairage (Light.db2) et les sons
+    MapKind kind = MapKind::Continent;
+    // Position de départ, coordonnées du jeu (nord, ouest, haut) : entrée de l'instance quand elle
+    // est connue, sinon calculée au chargement (voir defaultStart).
+    std::optional<glm::vec3> start;
 };
 
-// Cartes connues. Les FileDataIDs sont stables entre versions du client.
-inline const std::vector<MapInfo>& knownMaps() {
-    static const std::vector<MapInfo> maps = {
-        {"Eastern Kingdoms", "azeroth", 775971, -9464.0f, 62.0f, 250.0f, 0},  // Comté-de-l'Or
-        {"Kalimdor", "kalimdor", 782779, 1629.0f, -4373.0f, 250.0f, 1},        // Orgrimmar
-        // Donjons : position = entrée de l'instance.
-        {"The Deadmines", "deadminesinstance", 780605, -16.4f, -383.1f, 64.0f, 36},
-        {"Wailing Caverns", "wailingcaverns", 791429, -163.5f, 132.9f, -70.0f, 43},
-        {"The Stockade", "stormwindjail", 791060, 54.2f, 0.3f, -15.0f, 34},
-        {"Molten Core", "moltencore", 788659, 1096.0f, -467.0f, -100.0f, 409},
-        {"Blackrock Depths", "blackrockdepths", 780172, 456.9f, 34.0f, -65.0f, 230},
-    };
-    return maps;
-}
+// Cartes jouables, lues dans Map.db2 : continents, donjons, raids, champs de bataille. Les cartes
+// de test et celles dont le WDT est illisible ou vide sont écartées. Ordre : par catégorie, puis
+// Royaumes de l'Est et Kalimdor en tête, puis par nom. Sans Map.db2 : les deux continents seuls.
+std::vector<MapInfo> loadMapCatalog(const CascStorage& storage);
 
-// Charge le WDT d'une carte, par FileDataID puis par nom en secours.
-inline std::optional<Wdt> loadWdt(const CascStorage& storage, const MapInfo& map) {
-    auto bytes = storage.read(map.wdtFileDataId);
-    if (!bytes) {
-        const std::string dir = map.directory;
-        bytes = storage.read("world/maps/" + dir + "/" + dir + ".wdt");
-    }
-    if (!bytes) return std::nullopt;
-    return parseWdt(*bytes);
-}
+// Index dans le catalogue d'une carte désignée par son ID (Map.db2) ou son dossier ; -1 si absente.
+int findMap(const std::vector<MapInfo>& maps, std::string_view idOrDirectory);
+int findMapById(const std::vector<MapInfo>& maps, uint32_t mapId);
+
+// Charge le WDT d'une carte, par FileDataID.
+std::optional<Wdt> loadWdt(const CascStorage& storage, const MapInfo& map);
+
+// Position de départ d'une carte sans entrée connue : au-dessus du centre du bâtiment unique (donjon
+// sans terrain), ou au-dessus du sol de la tuile la plus proche du centre des tuiles existantes.
+glm::vec3 defaultStart(const CascStorage& storage, const MapInfo& map, const Wdt& wdt);
 
 } // namespace wow

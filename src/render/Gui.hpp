@@ -2,6 +2,7 @@
 #include <vulkan/vulkan.h>
 
 union SDL_Event;
+struct ImFont;
 struct SDL_Window;
 
 namespace wow {
@@ -22,9 +23,12 @@ public:
 
     bool wantsMouse() const;
     bool wantsKeyboard() const;
+    // Police vectorielle (nette à toute taille) : textes agrandis, comme les noms des créatures.
+    ImFont* scalableFont() const { return scalableFont_; }
 
 private:
     VkFormat colorFormat_;
+    ImFont* scalableFont_ = nullptr;
 };
 
 } // namespace wow
